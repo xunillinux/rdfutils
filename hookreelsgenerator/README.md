@@ -1,19 +1,147 @@
-# Band Reels Batch Generator
+# Hook Reels Generator & Postiz Scheduler
 
-Turns raw vertical videos + a CSV of hooks into ready-to-post Reels (original + horizontally flipped) using FFmpeg. Works on both **macOS** and **Linux**.
+Turn raw vertical band practice videos and a CSV of hooks into ready-to-post Reels (original + horizontally flipped) using **FFmpeg**, then batch-schedule them across Instagram, Facebook, TikTok, and YouTube Shorts using the **Postiz REST API**.
 
-## Prerequisites
-- **macOS:** `brew install ffmpeg`
-- **Linux (Ubuntu/Debian):** `sudo apt install ffmpeg fonts-dejavu-core`
-- **Python 3.8+** (already installed on most Macs/Linux)
+Works on both **macOS** and **Linux**.
 
-## Setup
-1. Put your edited `.mp4`, `.mov`, or `.m4v` files in `input/`.
-2. Edit `hooks.csv` with your hook text and optional `height` (`0.0` = top, `1.0` = bottom, blank = `0.25`).
-3. *(Optional)* Drop a `.ttf` or `.otf` font (like `Montserrat-ExtraBold.ttf`) into `fonts/` — the script picks it up automatically.
+---
 
-## Usage
+## Project Structure
 
-Run with default folders (`input/`, `output/`, `hooks.csv`):
-```bash
-python3 generate_reels.py
+    .
+    ├── input/               # Drop your raw .mp4 / .mov / .m4v edits here
+    ├── output/              # Generated Reels land here (auto-created)
+    ├── fonts/               # Optional: drop a .ttf/.otf font (e.g., Montserrat-ExtraBold.ttf)
+    ├── hooks.csv            # Hook text + optional vertical placement (0.0 - 1.0)
+    ├── generate_reels.py    # Cross-platform FFmpeg batch renderer
+    ├── schedule_postiz.py   # Postiz API batch uploader & scheduler
+    ├── requirements.txt     # Python dependencies for Postiz uploading
+    ├── .env.example         # Safe template showing required environment variables
+    ├── .env                 # Your real local API keys & IDs (NEVER commit this)
+    └── .gitignore           # Prevents committing secrets and large video files
+
+---
+
+## Step 1: Install Prerequisites
+
+### FFmpeg
+* **macOS (via Homebrew):**
+  brew install ffmpeg
+
+* **Linux (Ubuntu / Debian):**
+  sudo apt update && sudo apt install -y ffmpeg fonts-dejavu-core
+
+* **Verify installation:**
+  ffmpeg -version
+
+### Python 3.8+
+Most macOS and Linux systems come with Python 3 pre-installed. Check with:
+python3 --version
+
+---
+
+## Step 2: Set Up the Repository & Virtual Environment
+
+git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git
+cd YOUR_REPO
+
+# Create a virtual environment
+python3 -m venv .venv
+
+# Activate it (macOS / Linux)
+source .venv/bin/activate
+
+# Install Python packages
+pip install -r requirements.txt
+
+> **Note:** `generate_reels.py` uses only the Python standard library. The packages in `requirements.txt` (`requests` and `python-dotenv`) are used by `schedule_postiz.py`.
+
+---
+
+## Step 3: Prepare Your Hooks (`hooks.csv`)
+
+Edit `hooks.csv` with your hooks and optional vertical height placement (`0.0` = top edge, `1.0` = bottom edge). Leave `height` blank to use the default Instagram-safe upper-third position (`0.25`).
+
+* Use `\n` for manual line breaks.
+* Wrap text in double quotes (`"..."`) if it contains a comma.
+
+Example:
+
+    text,height
+    POV: you're the only person in the room\nand we're playing this for you,0.22
+    Wait for the switch at 0:08,0.25
+    Rehearsal day 3: this is where\nthe harmony finally landed,0.22
+    "No studio, no autotune—just\n4 friends in a loud garage",0.22
+    Describe this song in one word,0.28
+
+---
+
+## Step 4: Configure Fonts (Optional)
+
+By default, the script auto-detects a clean system font (`Helvetica Neue` on macOS, `DejaVu Sans Bold` on Linux).
+
+For the closest match to Instagram's classic bold Reels hook look, download a free `.ttf` or `.otf` font such as **Montserrat ExtraBold** or **Inter Bold** and drop it into the `fonts/` folder—the script picks it up automatically.
+
+---
+
+## Step 5: Render Your Reels with FFmpeg
+
+1. Place your edited vertical videos (`.mp4`, `.mov`, or `.m4v`) into `input/`.
+   * *Note: Audio is copied untouched, so make sure your band's music is already mixed into the video.*
+2. Run the generator:
+   python3 generate_reels.py
+
+*(For example, 10 input videos × 10 hooks × 2 orientations = **200 rendered videos** in `output/`.)*
+
+### Useful Flags
+* **Faster rendering on Apple Silicon Macs (VideoToolbox):**
+  python3 generate_reels.py --fast-mac
+
+* **Custom input, output, CSV, or font paths:**
+  python3 generate_reels.py -i ~/Movies/band_raw -o ~/Desktop/ready_reels -c my_hooks.csv -f fonts/Montserrat-ExtraBold.ttf
+
+* **Original orientation only (skip horizontal flip):**
+  python3 generate_reels.py --no-invert
+
+---
+
+## Step 6: Configure `.env` for Postiz Scheduling
+
+Copy `.env.example` to `.env` (or create `.env` in the project root) and fill in your credentials:
+
+    POSTIZ_BASE_URL=https://api.postiz.com/public/v1
+    POSTIZ_API_KEY=your_real_api_key_here
+
+    IG_INTEGRATION_ID=your-instagram-id
+    FB_INTEGRATION_ID=your-facebook-id
+    TIKTOK_INTEGRATION_ID=your-tiktok-id
+    YT_INTEGRATION_ID=your-youtube-id
+
+* To skip a platform (for example, YouTube Shorts), leave its ID blank.
+* To find your integration IDs, query `GET {POSTIZ_BASE_URL}/integrations` with your `Authorization: <API_KEY>` header.
+* **Security:** Make sure `.env` is in your `.gitignore` so you never push your API key to a public repository.
+
+---
+
+## Step 7: Upload & Schedule with Postiz
+
+With your rendered `.mp4` files in `output/` and `.env` configured, run:
+
+    python3 schedule_postiz.py
+
+* **Safe dry run:** By default, `POST_TYPE = "draft"` in `schedule_postiz.py` so posts appear in your Postiz calendar as drafts for review.
+* **Go live:** Once your test run looks right, change `POST_TYPE` to `"schedule"` (and adjust `START_DATE`, `SLOTS_PER_DAY`, and the caption) before running your full batch.
+* **Rate limits:** Postiz defaults to **90 create-post requests/hour** on self-hosted instances (**100/hour** on Cloud). Each video counts as 1 request regardless of how many platforms are attached. If you self-host and want to push 200 videos in one pass, increase the `API_LIMIT` environment variable on your Postiz server.
+
+---
+
+## Recommended `.gitignore`
+
+    input/
+    output/
+    *.mp4
+    *.mov
+    *.m4v
+    .env
+    .venv/
+    __pycache__/
