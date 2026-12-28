@@ -23,11 +23,12 @@ YT_ID = os.getenv("YT_INTEGRATION_ID", "").strip()
 
 OUTPUT_DIR = SCRIPT_DIR / "output"
 DEFAULT_TIMEZONE = "Europe/Zurich"
-DEFAULT_TIMES = ("07:00", "11:55", "17:00")
+DEFAULT_TIMES = ("17:00", "23:00")
+FAST_POSTS_PER_DAY = 2
 POST_TYPE = "draft"
 CAPTION = "New band practice clip — wait for the chorus! #indieband #newmusic"
 HEADERS = {"Authorization": API_KEY}
-HOOK_PATTERN = re.compile(r"_h(?P<hook>\d+)_(?:orig|inv)$", re.IGNORECASE)
+HOOK_PATTERN = re.compile(r"_h(?P<hook>\d+)_(?P<variant>orig|inv)$", re.IGNORECASE)
 
 
 def parse_date(value: str) -> datetime.date:
@@ -61,11 +62,11 @@ def parse_arguments():
     )
     parser.add_argument(
         "--times",
-        nargs="+",
+        nargs=FAST_POSTS_PER_DAY,
         type=parse_time,
         default=[parse_time(value) for value in DEFAULT_TIMES],
         metavar="HH:MM",
-        help="Local posting times each day (default: 07:00 11:55 17:00).",
+        help="Two local posting times each day (default: 17:00 23:00).",
     )
     parser.add_argument(
         "--post-type",
@@ -83,10 +84,12 @@ def validate_configuration(post_type: str, times: list):
         raise SystemExit("POSTIZ_BASE_URL cannot be empty.")
     if not any((IG_ID, FB_ID, TIKTOK_ID, YT_ID)):
         raise SystemExit("No integration IDs found in .env. Set at least one channel ID.")
+    if not any((IG_ID, TIKTOK_ID)):
+        raise SystemExit("The two-posts-per-day cadence requires an Instagram or TikTok integration.")
     if post_type not in {"draft", "schedule"}:
         raise SystemExit("Post type must be 'draft' or 'schedule'.")
-    if not times:
-        raise SystemExit("Provide at least one daily posting time.")
+    if len(times) != FAST_POSTS_PER_DAY:
+        raise SystemExit(f"Provide exactly {FAST_POSTS_PER_DAY} daily posting times.")
     if times != sorted(set(times)):
         raise SystemExit("Posting times must be unique and in chronological order.")
 
@@ -128,25 +131,30 @@ def upload_video(video_path: Path) -> dict:
     return media
 
 
-def build_posts(media: dict, caption: str, include_yt: bool) -> list:
+def build_posts(media: dict, caption: str, platforms: set) -> list:
     media_item = {"id": media["id"], "path": media["path"]}
     posts = []
 
-    if IG_ID:
+    if IG_ID and "instagram" in platforms:
         posts.append({
             "integration": {"id": IG_ID},
             "value": [{"content": caption, "image": [media_item]}],
-            "settings": {"__type": "instagram", "post_type": "post"},
+            "settings": {
+                "__type": "instagram",
+                "post_type": "post",
+                "is_trial_reel": True,
+                "graduation_strategy": "MANUAL",
+            },
         })
 
-    if FB_ID:
+    if FB_ID and "facebook" in platforms:
         posts.append({
             "integration": {"id": FB_ID},
             "value": [{"content": caption, "image": [media_item]}],
             "settings": {"__type": "facebook"},
         })
 
-    if TIKTOK_ID:
+    if TIKTOK_ID and "tiktok" in platforms:
         posts.append({
             "integration": {"id": TIKTOK_ID},
             "value": [{"content": caption, "image": [media_item]}],
@@ -163,7 +171,7 @@ def build_posts(media: dict, caption: str, include_yt: bool) -> list:
             },
         })
 
-    if include_yt and YT_ID:
+    if YT_ID and "youtube" in platforms:
         posts.append({
             "integration": {"id": YT_ID},
             "value": [{"content": caption, "image": [media_item]}],
@@ -173,8 +181,8 @@ def build_posts(media: dict, caption: str, include_yt: bool) -> list:
     return posts
 
 
-def schedule_post(media: dict, caption: str, iso_date: str, include_yt: bool, post_type: str):
-    posts = build_posts(media, caption, include_yt)
+def schedule_post(media: dict, caption: str, iso_date: str, platforms: set, post_type: str):
+    posts = build_posts(media, caption, platforms)
     if not posts:
         raise RuntimeError("No integrations selected for this post.")
 
@@ -195,24 +203,40 @@ def schedule_post(media: dict, caption: str, iso_date: str, include_yt: bool, po
 
 
 def order_videos(videos: list) -> list:
-    """Interleave generated clips by hook index, preserving lexical order within each hook."""
+    """Interleave hooks and separate each hook's inverted and original files."""
     by_hook = {}
     untagged = []
     for video in sorted(videos):
         match = HOOK_PATTERN.search(video.stem)
         if match:
-            by_hook.setdefault(int(match.group("hook")), []).append(video)
+            hook = int(match.group("hook"))
+            variant = match.group("variant").lower()
+            by_hook.setdefault(hook, {"inv": [], "orig": []})[variant].append(video)
         else:
             untagged.append(video)
 
+    hook_queues = {
+        hook: sorted(variants["inv"]) + sorted(variants["orig"])
+        for hook, variants in by_hook.items()
+    }
     ordered = []
-    while any(by_hook.values()) or untagged:
-        for hook in sorted(by_hook):
-            if by_hook[hook]:
-                ordered.append(by_hook[hook].pop(0))
+    while any(hook_queues.values()) or untagged:
+        for hook in sorted(hook_queues):
+            if hook_queues[hook]:
+                ordered.append(hook_queues[hook].pop(0))
         if untagged:
             ordered.append(untagged.pop(0))
     return ordered
+
+
+def platforms_for_video(index: int) -> set:
+    day_index, slot_index = divmod(index, FAST_POSTS_PER_DAY)
+    platforms = {"instagram", "tiktok"}
+    if slot_index == 0:
+        platforms.add("facebook")
+        if day_index % 2 == 0:
+            platforms.add("youtube")
+    return platforms
 
 
 def scheduled_datetime(
@@ -250,7 +274,7 @@ def main():
     for idx, video in enumerate(videos):
         post_time = scheduled_datetime(idx, first_day, args.times, timezone)
         iso_date = post_time.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        include_yt = (idx + 1) % 4 == 0
+        platforms = platforms_for_video(idx)
 
         print(f"[{idx + 1}/{len(videos)}] Uploading {video.name} -> {iso_date} ({args.post_type})")
         media = upload_video(video)
@@ -258,7 +282,7 @@ def main():
             media=media,
             caption=CAPTION,
             iso_date=iso_date,
-            include_yt=include_yt,
+            platforms=platforms,
             post_type=args.post_type,
         )
         time.sleep(1)
