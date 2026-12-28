@@ -1,4 +1,4 @@
-# Hook Reels Generator & Postiz Scheduler
+# Band Reels Batch Generator & Postiz Scheduler
 
 Turn raw vertical band practice videos and a CSV of hooks into ready-to-post Reels (original + horizontally flipped) using **FFmpeg**, then batch-schedule them across Instagram, Facebook, TikTok, and YouTube Shorts using the **Postiz REST API**.
 
@@ -8,24 +8,47 @@ Works on both **macOS** and **Linux**.
 
 ## Project Structure
 
-    .
-    ├── input/               # Drop your raw .mp4 / .mov / .m4v edits here
-    ├── output/              # Generated Reels land here (auto-created)
-    ├── fonts/               # Optional: drop a .ttf/.otf font (e.g., Montserrat-ExtraBold.ttf)
-    ├── hooks.csv            # Hook text + optional vertical placement (0.0 - 1.0)
-    ├── generate_reels.py    # Cross-platform FFmpeg batch renderer
-    ├── schedule_postiz.py   # Postiz API batch uploader & scheduler
-    ├── requirements.txt     # Python dependencies for Postiz uploading
-    ├── .env.example         # Safe template showing required environment variables
-    ├── .env                 # Your real local API keys & IDs (NEVER commit this)
-    └── .gitignore           # Prevents committing secrets and large video files
+    rdfutils/
+    └── hookreelsgenerator/
+        ├── input/               # Drop your raw .mp4 / .mov / .m4v edits here
+        ├── output/              # Generated Reels land here (auto-created)
+        ├── fonts/               # Optional: drop a .ttf/.otf font (e.g., Montserrat-ExtraBold.ttf)
+        ├── hooks.csv            # Hook text + optional vertical placement (0.0 - 1.0)
+        ├── generate_reels.py    # Cross-platform FFmpeg batch renderer
+        ├── schedule_postiz.py   # Postiz API batch uploader & scheduler
+        ├── requirements.txt     # Python dependencies for Postiz uploading
+        ├── .env.example         # Safe template showing required environment variables
+        └── .env                 # Your real local API keys & IDs (NEVER commit this)
 
 ---
 
-## Step 1: Install Prerequisites
+## Step 1: First-Time Setup (macOS & Linux)
 
-### FFmpeg
-* **macOS (via Homebrew):**
+> **How to open Terminal on Mac:** Press `Command (⌘) + Space`, type `Terminal`, and press `Return`.
+
+### A. Install Homebrew (macOS only, if missing)
+Check if you already have Homebrew by pasting this and pressing `Return`:
+brew --version
+
+If it says `command not found`, install Homebrew with this one-line command:
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+
+* **Password tip:** When it asks for `Password:`, type the password you use to unlock your Mac and press `Return`. **Nothing will show up as you type** (no dots or stars)—that is normal.
+* When it says `Press RETURN/ENTER to continue`, press `Return`.
+* When it finishes, **close Terminal and open a new Terminal window** (or run the two `Next steps` lines shown at the end of the install output on Apple Silicon Macs).
+
+### B. Install Git
+* **macOS:**
+  brew install git
+
+* **Linux (Ubuntu / Debian):**
+  sudo apt update && sudo apt install -y git
+
+* **Verify installation:**
+  git --version
+
+### C. Install FFmpeg
+* **macOS:**
   brew install ffmpeg
 
 * **Linux (Ubuntu / Debian):**
@@ -34,16 +57,23 @@ Works on both **macOS** and **Linux**.
 * **Verify installation:**
   ffmpeg -version
 
-### Python 3.8+
-Most macOS and Linux systems come with Python 3 pre-installed. Check with:
+### D. Install Python 3 (if missing)
+Check if Python 3 is installed:
 python3 --version
+
+If it is missing (or says `command not found`), install it:
+* **macOS:**
+  brew install python
+
+* **Linux (Ubuntu / Debian):**
+  sudo apt update && sudo apt install -y python3 python3-venv python3-pip
 
 ---
 
 ## Step 2: Set Up the Repository & Virtual Environment
 
-git clone https://github.com/YOUR_USERNAME/YOUR_REPO.git
-cd YOUR_REPO
+git clone https://github.com/xunillinux/rdfutils.git
+cd rdfutils/hookreelsgenerator
 
 # Create a virtual environment
 python3 -m venv .venv
@@ -107,7 +137,7 @@ For the closest match to Instagram's classic bold Reels hook look, download a fr
 
 ## Step 6: Configure `.env` for Postiz Scheduling
 
-Copy `.env.example` to `.env` (or create `.env` in the project root) and fill in your credentials:
+Copy `.env.example` to `.env` (or create `.env` inside `hookreelsgenerator/`) and fill in your credentials:
 
     POSTIZ_BASE_URL=https://api.postiz.com/public/v1
     POSTIZ_API_KEY=your_real_api_key_here
@@ -119,7 +149,7 @@ Copy `.env.example` to `.env` (or create `.env` in the project root) and fill in
 
 * To skip a platform (for example, YouTube Shorts), leave its ID blank.
 * To find your integration IDs, query `GET {POSTIZ_BASE_URL}/integrations` with your `Authorization: <API_KEY>` header.
-* **Security:** Make sure `.env` is in your `.gitignore` so you never push your API key to a public repository.
+* **Security:** Make sure `.env` is in the root `.gitignore` so you never push your API key to this public repository.
 
 ---
 
@@ -132,16 +162,3 @@ With your rendered `.mp4` files in `output/` and `.env` configured, run:
 * **Safe dry run:** By default, `POST_TYPE = "draft"` in `schedule_postiz.py` so posts appear in your Postiz calendar as drafts for review.
 * **Go live:** Once your test run looks right, change `POST_TYPE` to `"schedule"` (and adjust `START_DATE`, `SLOTS_PER_DAY`, and the caption) before running your full batch.
 * **Rate limits:** Postiz defaults to **90 create-post requests/hour** on self-hosted instances (**100/hour** on Cloud). Each video counts as 1 request regardless of how many platforms are attached. If you self-host and want to push 200 videos in one pass, increase the `API_LIMIT` environment variable on your Postiz server.
-
----
-
-## Recommended `.gitignore`
-
-    input/
-    output/
-    *.mp4
-    *.mov
-    *.m4v
-    .env
-    .venv/
-    __pycache__/
