@@ -8,17 +8,19 @@ Works on both **macOS** and **Linux**.
 
 ## Project Structure
 
-    rdfutils/
-    └── hookreelsgenerator/
-        ├── input/               # Drop your raw .mp4 / .mov / .m4v edits here
-        ├── output/              # Generated Reels land here (auto-created)
-        ├── fonts/               # Optional: drop a .ttf/.otf font (e.g., Montserrat-ExtraBold.ttf)
-        ├── hooks.csv            # Hook text + optional vertical placement (0.0 - 1.0)
-        ├── generate_reels.py    # Cross-platform FFmpeg batch renderer
-        ├── schedule_postiz.py   # Postiz API batch uploader & scheduler
-        ├── requirements.txt     # Python dependencies for Postiz uploading
-        ├── .env.example         # Safe template showing required environment variables
-        └── .env                 # Your real local API keys & IDs (NEVER commit this)
+```text
+rdfutils/
+└── hookreelsgenerator/
+    ├── input/               # Drop your raw .mp4 / .mov / .m4v edits here
+    ├── output/              # Generated Reels land here (auto-created)
+    ├── fonts/               # Optional: drop a .ttf/.otf font (e.g., Montserrat-ExtraBold.ttf)
+    ├── hooks.csv            # Hook text + optional vertical placement (0.0 - 1.0)
+    ├── generate_reels.py    # Cross-platform FFmpeg batch renderer
+    ├── schedule_postiz.py   # Postiz API batch uploader & scheduler
+    ├── requirements.txt     # Python dependencies for Postiz uploading
+    ├── .env.example         # Safe template showing required environment variables
+    └── .env                 # Your real local API keys & IDs (NEVER commit this)
+```
 
 ---
 
@@ -28,10 +30,14 @@ Works on both **macOS** and **Linux**.
 
 ### A. Install Homebrew (macOS only, if missing)
 Check if you already have Homebrew by pasting this and pressing `Return`:
+```bash
 brew --version
+```
 
 If it says `command not found`, install Homebrew with this one-line command:
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+```bash
+/bin/bash -c "$(curl -fsSL [https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh](https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh))"
+```
 
 * **Password tip:** When it asks for `Password:`, type the password you use to unlock your Mac and press `Return`. **Nothing will show up as you type** (no dots or stars)—that is normal.
 * When it says `Press RETURN/ENTER to continue`, press `Return`.
@@ -39,50 +45,73 @@ If it says `command not found`, install Homebrew with this one-line command:
 
 ### B. Install Git
 * **macOS:**
-  brew install git
+```bash
+brew install git
+```
 
 * **Linux (Ubuntu / Debian):**
-  sudo apt update && sudo apt install -y git
+```bash
+sudo apt update && sudo apt install -y git
+```
 
 * **Verify installation:**
-  git --version
+```bash
+git --version
+```
 
 ### C. Install FFmpeg
 * **macOS:**
-  brew install ffmpeg
+```bash
+brew install ffmpeg
+```
 
 * **Linux (Ubuntu / Debian):**
-  sudo apt update && sudo apt install -y ffmpeg fonts-dejavu-core
+```bash
+sudo apt update && sudo apt install -y ffmpeg fonts-dejavu-core
+```
 
 * **Verify installation:**
-  ffmpeg -version
+```bash
+ffmpeg -version
+```
 
 ### D. Install Python 3 (if missing)
 Check if Python 3 is installed:
+```bash
 python3 --version
+```
 
 If it is missing (or says `command not found`), install it:
 * **macOS:**
-  brew install python
+```bash
+brew install python
+```
 
 * **Linux (Ubuntu / Debian):**
-  sudo apt update && sudo apt install -y python3 python3-venv python3-pip
+```bash
+sudo apt update && sudo apt install -y python3 python3-venv python3-pip
+```
 
 ---
 
 ## Step 2: Set Up the Repository & Virtual Environment
 
-git clone https://github.com/xunillinux/rdfutils.git
+Clone the repository and move into the project folder:
+```bash
+git clone [https://github.com/xunillinux/rdfutils.git](https://github.com/xunillinux/rdfutils.git)
 cd rdfutils/hookreelsgenerator
+```
 
-# Create a virtual environment
+Create and activate a virtual environment:
+```bash
 python3 -m venv .venv
-
-# Activate it (macOS / Linux)
 source .venv/bin/activate
+```
 
-# Install Python packages
+Install Python packages:
+```bash
 pip install -r requirements.txt
+```
 
 > **Note:** `generate_reels.py` uses only the Python standard library. The packages in `requirements.txt` (`requests` and `python-dotenv`) are used by `schedule_postiz.py`.
 
@@ -95,14 +124,14 @@ Edit `hooks.csv` with your hooks and optional vertical height placement (`0.0` =
 * Use `\n` for manual line breaks.
 * Wrap text in double quotes (`"..."`) if it contains a comma.
 
-Example:
-
-    text,height
-    POV: you're the only person in the room\nand we're playing this for you,0.22
-    Wait for the switch at 0:08,0.25
-    Rehearsal day 3: this is where\nthe harmony finally landed,0.22
-    "No studio, no autotune—just\n4 friends in a loud garage",0.22
-    Describe this song in one word,0.28
+```csv
+text,height
+POV: you're the only person in the room\nand we're playing this for you,0.22
+Wait for the switch at 0:08,0.25
+Rehearsal day 3: this is where\nthe harmony finally landed,0.22
+"No studio, no autotune—just\n4 friends in a loud garage",0.22
+Describe this song in one word,0.28
+```
 
 ---
 
@@ -119,19 +148,27 @@ For the closest match to Instagram's classic bold Reels hook look, download a fr
 1. Place your edited vertical videos (`.mp4`, `.mov`, or `.m4v`) into `input/`.
    * *Note: Audio is copied untouched, so make sure your band's music is already mixed into the video.*
 2. Run the generator:
-   python3 generate_reels.py
+```bash
+python3 generate_reels.py
+```
 
 *(For example, 10 input videos × 10 hooks × 2 orientations = **200 rendered videos** in `output/`.)*
 
 ### Useful Flags
 * **Faster rendering on Apple Silicon Macs (VideoToolbox):**
-  python3 generate_reels.py --fast-mac
+```bash
+python3 generate_reels.py --fast-mac
+```
 
 * **Custom input, output, CSV, or font paths:**
-  python3 generate_reels.py -i ~/Movies/band_raw -o ~/Desktop/ready_reels -c my_hooks.csv -f fonts/Montserrat-ExtraBold.ttf
+```bash
+python3 generate_reels.py -i ~/Movies/band_raw -o ~/Desktop/ready_reels -c my_hooks.csv -f fonts/Montserrat-ExtraBold.ttf
+```
 
 * **Original orientation only (skip horizontal flip):**
-  python3 generate_reels.py --no-invert
+```bash
+python3 generate_reels.py --no-invert
+```
 
 ---
 
@@ -139,13 +176,15 @@ For the closest match to Instagram's classic bold Reels hook look, download a fr
 
 Copy `.env.example` to `.env` (or create `.env` inside `hookreelsgenerator/`) and fill in your credentials:
 
-    POSTIZ_BASE_URL=https://api.postiz.com/public/v1
-    POSTIZ_API_KEY=your_real_api_key_here
+```env
+POSTIZ_BASE_URL=[https://api.postiz.com/public/v1](https://api.postiz.com/public/v1)
+POSTIZ_API_KEY=your_real_api_key_here
 
-    IG_INTEGRATION_ID=your-instagram-id
-    FB_INTEGRATION_ID=your-facebook-id
-    TIKTOK_INTEGRATION_ID=your-tiktok-id
-    YT_INTEGRATION_ID=your-youtube-id
+IG_INTEGRATION_ID=your-instagram-id
+FB_INTEGRATION_ID=your-facebook-id
+TIKTOK_INTEGRATION_ID=your-tiktok-id
+YT_INTEGRATION_ID=your-youtube-id
+```
 
 * To skip a platform (for example, YouTube Shorts), leave its ID blank.
 * To find your integration IDs, query `GET {POSTIZ_BASE_URL}/integrations` with your `Authorization: <API_KEY>` header.
@@ -157,7 +196,9 @@ Copy `.env.example` to `.env` (or create `.env` inside `hookreelsgenerator/`) an
 
 With your rendered `.mp4` files in `output/` and `.env` configured, run:
 
-    python3 schedule_postiz.py
+```bash
+python3 schedule_postiz.py
+```
 
 * **Safe dry run:** By default, `POST_TYPE = "draft"` in `schedule_postiz.py` so posts appear in your Postiz calendar as drafts for review.
 * **Go live:** Once your test run looks right, change `POST_TYPE` to `"schedule"` (and adjust `START_DATE`, `SLOTS_PER_DAY`, and the caption) before running your full batch.
